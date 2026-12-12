@@ -191,3 +191,20 @@ medireminder-android/
 ├── test/                    # Unit and widget tests
 └── pubspec.yaml             # Dependencies and project config
 
+
+
+# MediReminder — Assignment 2 (User Interface & Navigation)
+
+Front-end Flutter application for **MediReminder** built with Material 3 using static/dummy data only (no database or API integration yet).
+
+## Screens Built
+* **Home (`lib/main.dart`)**: Greeting banner, next medication card, today's overview counters, sample medication list, and 5-tab bottom navigation bar.
+* **Schedule (`lib/schedule_screen.dart`)**: 14-day horizontal date selector, daily summary cards, and medication status list.
+* **Add Medication (`lib/add_medication_screen.dart`)**: Inputs for medicine name, dosage, frequency dropdown, medication time picker, start date picker, and form validation feedback.
+* **Medicines (`lib/medicines_screen.dart`)**: Saved dummy medications list with Edit/Delete menu actions.
+* **Settings (`lib/settings_screen.dart`)**: Notification, sound, and vibration toggles plus app version and privacy info.
+
+## How to Run
+1. Verify Flutter and device setup:
+   ```bash
+   flutter doctor
