@@ -1,31 +1,58 @@
-
 import 'package:flutter/material.dart';
 
+import 'models/medication.dart';
+import 'repositories/medication_repository.dart';
+
 class AddMedicationScreen extends StatefulWidget {
-  const AddMedicationScreen({super.key});
+  final Medication? existingMedication;
+  final MedicationRepository? repository;
+
+  const AddMedicationScreen({
+    super.key,
+    this.existingMedication,
+    this.repository,
+  });
 
   @override
-  State<AddMedicationScreen> createState() =>
-      _AddMedicationScreenState();
+  State<AddMedicationScreen> createState() => _AddMedicationScreenState();
 }
 
 class _AddMedicationScreenState extends State<AddMedicationScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _nameController =
-      TextEditingController();
+  late final TextEditingController _nameController;
+  late final TextEditingController _dosageController;
+  late final MedicationRepository _repository;
 
-  final TextEditingController _dosageController =
-      TextEditingController();
+  late String _frequency;
+  late TimeOfDay _selectedTime;
+  late DateTime _startDate;
+  bool _isSaving = false;
 
-  String _frequency = 'Once daily';
+  bool get _isEditing => widget.existingMedication != null;
 
-  TimeOfDay _selectedTime = const TimeOfDay(
-    hour: 9,
-    minute: 0,
-  );
+  @override
+  void initState() {
+    super.initState();
+    _repository = widget.repository ?? MedicationRepository();
 
-  DateTime _startDate = DateTime.now();
+    final existing = widget.existingMedication;
+    _nameController = TextEditingController(text: existing?.name ?? '');
+    _dosageController = TextEditingController(text: existing?.dosage ?? '');
+    _frequency = existing?.frequency ?? 'Once daily';
+
+    if (existing != null) {
+      final totalMinutes = existing.timeMinutes.clamp(0, 1439);
+      _selectedTime = TimeOfDay(
+        hour: totalMinutes ~/ 60,
+        minute: totalMinutes % 60,
+      );
+      _startDate = DateTime.fromMillisecondsSinceEpoch(existing.startDateEpoch);
+    } else {
+      _selectedTime = const TimeOfDay(hour: 9, minute: 0);
+      _startDate = DateTime.now();
+    }
+  }
 
   @override
   void dispose() {
@@ -62,15 +89,61 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
     }
   }
 
-  void _saveMedication() {
-    if (_formKey.currentState!.validate()) {
+  Future<void> _saveMedication() async {
+    if (_isSaving) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    final startOfDay = DateTime(
+      _startDate.year,
+      _startDate.month,
+      _startDate.day,
+    );
+
+    final medication = Medication(
+      id: widget.existingMedication?.id,
+      name: _nameController.text.trim(),
+      dosage: _dosageController.text.trim(),
+      frequency: _frequency,
+      timeMinutes: _selectedTime.hour * 60 + _selectedTime.minute,
+      startDateEpoch: startOfDay.millisecondsSinceEpoch,
+      isActive: widget.existingMedication?.isActive ?? true,
+    );
+
+    try {
+      if (_isEditing) {
+        await _repository.updateMedication(medication);
+      } else {
+        await _repository.insertMedication(medication);
+      }
+
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Medication form completed! Database saving will be added later.',
+            _isEditing
+                ? 'Medication updated in local database.'
+                : 'Medication saved to local database.',
           ),
         ),
       );
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save medication: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
     }
   }
 
@@ -81,33 +154,27 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Add Medication',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          _isEditing ? 'Edit Medication' : 'Add Medication',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-
         child: Form(
           key: _formKey,
-
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-
-              const Text(
-                'Add New Medicine',
-                style: TextStyle(
+              Text(
+                _isEditing ? 'Edit Medicine' : 'Add New Medicine',
+                style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               const SizedBox(height: 8),
-
               Text(
                 'Enter your medication details below.',
                 style: TextStyle(
@@ -115,11 +182,8 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                   fontSize: 14,
                 ),
               ),
-
               const SizedBox(height: 25),
-
               _buildLabel('Medicine Name'),
-
               TextFormField(
                 controller: _nameController,
                 decoration: _inputDecoration(
@@ -127,17 +191,19 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                   Icons.medication_outlined,
                 ),
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter medicine name';
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isEmpty) return 'Please enter medicine name';
+                  if (trimmed.length < 2) {
+                    return 'Name must be at least 2 characters';
+                  }
+                  if (trimmed.length > 80) {
+                    return 'Name must be 80 characters or fewer';
                   }
                   return null;
                 },
               ),
-
               const SizedBox(height: 20),
-
               _buildLabel('Dosage'),
-
               TextFormField(
                 controller: _dosageController,
                 decoration: _inputDecoration(
@@ -145,17 +211,16 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                   Icons.scale_outlined,
                 ),
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter dosage';
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isEmpty) return 'Please enter dosage';
+                  if (trimmed.length > 40) {
+                    return 'Dosage must be 40 characters or fewer';
                   }
                   return null;
                 },
               ),
-
               const SizedBox(height: 20),
-
               _buildLabel('Frequency'),
-
               DropdownButtonFormField<String>(
                 initialValue: _frequency,
                 decoration: _inputDecoration(
@@ -184,11 +249,8 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                   }
                 },
               ),
-
               const SizedBox(height: 20),
-
               _buildLabel('Medication Time'),
-
               InkWell(
                 onTap: _selectTime,
                 child: InputDecorator(
@@ -201,11 +263,8 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                   ),
                 ),
               ),
-
               const SizedBox(height: 20),
-
               _buildLabel('Start Date'),
-
               InkWell(
                 onTap: _selectDate,
                 child: InputDecorator(
@@ -216,18 +275,27 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                   child: Text(formattedDate),
                 ),
               ),
-
               const SizedBox(height: 35),
-
               SizedBox(
                 width: double.infinity,
                 height: 55,
                 child: ElevatedButton.icon(
-                  onPressed: _saveMedication,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text(
-                    'Save Medication',
-                    style: TextStyle(
+                  onPressed: _isSaving ? null : _saveMedication,
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(
+                    _isSaving
+                        ? 'Saving...'
+                        : (_isEditing ? 'Update Medication' : 'Save Medication'),
+                    style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -241,7 +309,6 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                   ),
                 ),
               ),
-
             ],
           ),
         ),

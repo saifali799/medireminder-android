@@ -1,3 +1,5 @@
+ 
+
 # MediReminder
 
 ## Group Information
@@ -208,3 +210,32 @@ Front-end Flutter application for **MediReminder** built with Material 3 using s
 1. Verify Flutter and device setup:
    ```bash
    flutter doctor
+
+
+
+
+
+
+## MediReminder — Assignment 3 (Data and Functionality)
+
+
+
+Offline-first Flutter/Dart medication reminder application using local SQLite (`sqflite`) with zero cloud dependencies.
+
+## Features
+- **Home Screen (`lib/main.dart`)**: Live next-medication banner, today's Taken/Remaining counters, and medication list loaded from SQLite.
+- **Add / Edit Medication (`lib/add_medication_screen.dart`)**: Form validation, time/date pickers, and create/update operations via `MedicationRepository`.
+- **All Medications (`lib/medicines_screen.dart`)**: Full list from SQLite, edit flow, and delete with confirmation dialog.
+- **Schedule (`lib/schedule_screen.dart`)**: 14-day selector and persistent daily dose toggles backed by `dose_logs`.
+- **Settings (`lib/settings_screen.dart`)**: Persisted offline notification, sound, and vibration preferences via `LocalReminderService` (`app_settings`).
+
+## Local SQLite Schema
+- `medications`: `id`, `name`, `dosage`, `frequency`, `time_minutes`, `start_date_epoch`, `is_active`
+- `dose_logs`: `id`, `medication_id`, `scheduled_date`, `status`, `taken_at_epoch`
+- `app_settings`: `key`, `value`
+
+## Setup & Run
+1. Install dependencies:
+   ```bash
+   flutter pub get
+
